@@ -89,9 +89,6 @@ interface IArrayUtil
     // TODO: method that will auto-generate array
     int[] GenerateArray(int threadsAmount, int sizeForThread);
 
-    // TODO: method that will find lowest value
-    int FindLowestValue(int[] array);
-
     int[] GetThreadBounds(int threadIndex, int threadsAmount, int totalLength);
 }
 
@@ -107,17 +104,6 @@ class ArrayUtil : IArrayUtil
         }
 
         return array;
-    }
-
-    public int FindLowestValue(int[] array)
-    {
-        int min = array[0];
-        for (int i = 1; i < array.Length; i++)
-        {
-            if (array[i] < min) min = array[i];
-        }
-
-        return min;
     }
 
     public int[] GetThreadBounds(int threadIndex, int threadsAmount, int totalLength)
