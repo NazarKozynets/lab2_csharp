@@ -2,7 +2,7 @@
 
 class Program
 {
-    private static readonly object lockObj = new object();
+    private static readonly Mutex mutex = new Mutex();
     private static int globalMin;
     private static int globalMinIndex;
 
@@ -22,28 +22,40 @@ class Program
 
         int[] array = arrayUtil.GenerateArray(threadsAmount, sizeForThread);
 
-        // 2 random numbers - for thread that will contain negative number, for index that will contain negative number
-        int[] randomIndexes = new int[2];
-        randomIndexes[0] = Random.Shared.Next(0, threadsAmount);
+        int negativeThreadIndex = Random.Shared.Next(0, threadsAmount);
+        int[] boundsForNegative = arrayUtil.GetThreadBounds(
+            negativeThreadIndex,
+            threadsAmount,
+            array.Length
+        );
 
-        int[] boundsForNegative = arrayUtil.GetThreadBounds(randomIndexes[0], threadsAmount, array.Length);
-        randomIndexes[1] = Random.Shared.Next(boundsForNegative[0], boundsForNegative[1] + 1);
+        int negativeIndex = Random.Shared.Next(
+            boundsForNegative[0],
+            boundsForNegative[1] + 1
+        );
 
-        // setting up the same value but negative
-        array[randomIndexes[1]] = -Math.Abs(array[randomIndexes[1]]);
+        array[negativeIndex] = -Math.Abs(array[negativeIndex]);
+
+        Console.WriteLine($"\nNegative number was inserted at index: {negativeIndex}");
+        Console.WriteLine($"Negative value: {array[negativeIndex]}\n");
 
         globalMin = int.MaxValue;
         globalMinIndex = -1;
 
-        Thread[] threads = new Thread[threadsAmount];
+        CountdownEvent countdownEvent = new CountdownEvent(threadsAmount);
 
         for (int i = 0; i < threadsAmount; i++)
         {
             int threadIndex = i;
 
-            threads[i] = new Thread(() =>
+            Thread thread = new Thread(() =>
             {
-                int[] bounds = arrayUtil.GetThreadBounds(threadIndex, threadsAmount, array.Length);
+                int[] bounds = arrayUtil.GetThreadBounds(
+                    threadIndex,
+                    threadsAmount,
+                    array.Length
+                );
+
                 int startIndex = bounds[0];
                 int endIndex = bounds[1];
 
@@ -59,7 +71,9 @@ class Program
                     }
                 }
 
-                lock (lockObj)
+                mutex.WaitOne();
+
+                try
                 {
                     if (localMin < globalMin)
                     {
@@ -67,17 +81,23 @@ class Program
                         globalMinIndex = localMinIndex;
                     }
                 }
+                finally
+                {
+                    mutex.ReleaseMutex();
+                }
 
-                Console.WriteLine($"Thread #{threadIndex + 1}: indexes [{startIndex}..{endIndex}], local min = {localMin}, index = {localMinIndex}");
+                Console.WriteLine(
+                    $"Thread #{threadIndex + 1}: indexes [{startIndex}..{endIndex}], " +
+                    $"local min = {localMin}, index = {localMinIndex}"
+                );
+
+                countdownEvent.Signal();
             });
 
-            threads[i].Start();
+            thread.Start();
         }
 
-        for (int i = 0; i < threadsAmount; i++)
-        {
-            threads[i].Join();
-        }
+        countdownEvent.Wait();
 
         Console.WriteLine($"\nLowest value is: {globalMin}");
         Console.WriteLine($"Index of lowest value is: {globalMinIndex}");
@@ -86,7 +106,6 @@ class Program
 
 interface IArrayUtil
 {
-    // TODO: method that will auto-generate array
     int[] GenerateArray(int threadsAmount, int sizeForThread);
 
     int[] GetThreadBounds(int threadIndex, int threadsAmount, int totalLength);
@@ -94,13 +113,13 @@ interface IArrayUtil
 
 class ArrayUtil : IArrayUtil
 {
-    public int[] GenerateArray(int threadsAmount, int sizeForThread) // Generates array for ONE thread
+    public int[] GenerateArray(int threadsAmount, int sizeForThread)
     {
-        int[] array = new int[threadsAmount * sizeForThread]; // initializes new int[] with threadsAmount * sizeForThread length
+        int[] array = new int[threadsAmount * sizeForThread];
 
         for (int i = 0; i < array.Length; i++)
         {
-            array[i] = Random.Shared.Next(0, 9999999); // generates random digit
+            array[i] = Random.Shared.Next(0, 9999999);
         }
 
         return array;
